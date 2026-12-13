@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+apps/web/playwright-report/
+apps/web/test-results/
+*.tsbuildinfo
+
+# Local runtime & secrets
+.env
+.env.local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.codemind-artifacts/
+.codemind-workspaces/
+.codemind-repos/
+*.log
+
+# Documentation / planning markdown (upload README only)
+*.md
+!README.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,41 @@
+{
+  "task_statuses": [
+    "queued",
+    "repository_analysis",
+    "planning",
+    "awaiting_plan_approval",
+    "implementation",
+    "testing",
+    "debugging",
+    "security_review",
+    "code_review",
+    "awaiting_change_approval",
+    "ready_for_pr",
+    "pr_created",
+    "completed",
+    "failed",
+    "cancelled",
+    "rejected"
+  ],
+  "terminal_statuses": [
+    "completed",
+    "failed",
+    "cancelled",
+    "rejected"
+  ],
+  "workflow_stages": [
+    "queued",
+    "repository_analysis",
+    "planning",
+    "awaiting_plan_approval",
+    "implementation",
+    "testing",
+    "debugging",
+    "security_review",
+    "code_review",
+    "awaiting_change_approval",
+    "ready_for_pr",
+    "pr_created",
+    "completed"
+  ]
+}

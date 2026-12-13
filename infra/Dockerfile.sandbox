@@ -1,0 +1,8 @@
+# Hardened non-root sandbox image for isolated repository test execution
+FROM python:3.12-slim
+
+RUN useradd --create-home --uid 65534 --shell /usr/sbin/nologin sandbox
+RUN pip install --no-cache-dir pytest
+
+USER 65534:65534
+WORKDIR /workspace
