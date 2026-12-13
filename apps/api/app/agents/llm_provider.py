@@ -168,7 +168,12 @@ class OllamaProvider(LLMProvider):
                     message=f"Ollama returned HTTP {resp.status_code} at {self.base_url}.",
                 )
             models = [m.get("name", "") for m in resp.json().get("models", []) if m.get("name")]
-            if self.model_name and self.model_name not in models:
+            model_aliases = (
+                {self.model_name, f"{self.model_name}:latest"}
+                if ":" not in self.model_name
+                else {self.model_name}
+            )
+            if self.model_name and not (model_aliases & set(models)):
                 return LLMHealthStatus(
                     ok=False,
                     provider=self.provider_name,

@@ -130,18 +130,18 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) => {
                 const nextProvider = e.target.value as "ollama" | "gemini" | "openai_compatible";
                 let nextModel = aiForm.model_name;
-                if (nextProvider === "gemini" && (!nextModel || nextModel.includes("qwen"))) {
+                if (nextProvider === "gemini" && (!nextModel || nextModel.includes("qwen") || nextModel.includes("codemind"))) {
                   nextModel = "gemini-2.5-flash";
                 } else if (nextProvider === "ollama" && nextModel.startsWith("gemini-")) {
-                  nextModel = "qwen2.5-coder:1.5b";
+                  nextModel = "codemind-engineer:latest";
                 }
                 setAiForm({ ...aiForm, provider: nextProvider, model_name: nextModel });
               }}
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
             >
-              <option value="gemini">Google Gemini AI (Fast Cloud)</option>
-              <option value="ollama">Ollama (Local Free)</option>
-              <option value="openai_compatible">OpenAI-Compatible Endpoint</option>
+              <option value="ollama">Ollama — Local Free Primary (codemind-engineer)</option>
+              <option value="gemini">Google Gemini AI (Optional Cloud)</option>
+              <option value="openai_compatible">OpenAI-Compatible Endpoint (Optional)</option>
             </select>
           </div>
           <div>
@@ -149,7 +149,7 @@ export const SettingsPage: React.FC = () => {
             <input
               value={aiForm.model_name}
               onChange={(e) => setAiForm({ ...aiForm, model_name: e.target.value })}
-              placeholder={aiForm.provider === "gemini" ? "gemini-2.5-flash" : "qwen2.5-coder:7b"}
+              placeholder={aiForm.provider === "gemini" ? "gemini-2.5-flash" : "codemind-engineer:latest"}
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
             />
           </div>

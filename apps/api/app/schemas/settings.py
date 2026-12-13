@@ -11,8 +11,8 @@ class AISettingsPayload(BaseModel):
     provider: Literal["ollama", "gemini", "openai_compatible"] = "ollama"
     ollama_base_url: str = Field(default="http://localhost:11434", max_length=512)
     openai_compat_base_url: str = Field(default="", max_length=512)
-    model_name: str = Field(default="qwen2.5-coder:7b", max_length=128)
-    context_window: int = Field(default=8192, ge=1024, le=131072)
+    model_name: str = Field(default="codemind-engineer:latest", max_length=128)
+    context_window: int = Field(default=4096, ge=1024, le=131072)
     request_timeout_seconds: int = Field(default=300, ge=5, le=1800)
     api_key: str | None = Field(default=None, max_length=512)
     has_api_key: bool = False

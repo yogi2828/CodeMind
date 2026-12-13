@@ -34,6 +34,11 @@ apps/web/test-results/
 *.md
 !README.md
 
+# Optional fine-tuning model weights / checkpoints
+training/codemind-lora-out/
+*.safetensors
+*.gguf
+
 # OS / Editor
 .DS_Store
 Thumbs.db

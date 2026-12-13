@@ -39,14 +39,14 @@ class Settings(BaseSettings):
 
     llm_provider: str = Field(default="ollama")
     ollama_base_url: str = Field(default="http://localhost:11434")
-    ollama_model: str = Field(default="qwen2.5-coder:7b")
+    ollama_model: str = Field(default="codemind-engineer:latest")
     gemini_base_url: str = Field(default="https://generativelanguage.googleapis.com/v1beta")
     gemini_model: str = Field(default="gemini-2.5-flash")
     gemini_api_key: str = Field(default="")
     openai_compat_base_url: str = Field(default="")
     openai_compat_api_key: str = Field(default="")
     llm_request_timeout: int = Field(default=300, ge=5, le=1800)
-    llm_context_window: int = Field(default=8192, ge=1024, le=131072)
+    llm_context_window: int = Field(default=4096, ge=1024, le=131072)
 
     redis_url: str = Field(default="")
     artifact_storage_path: str = Field(default="./.codemind-artifacts")
