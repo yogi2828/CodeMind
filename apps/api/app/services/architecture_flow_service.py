@@ -35,26 +35,27 @@ ARCHITECT_FLOW_SYSTEM_PROMPT = f"""You are a Principal Software Architect design
 executive-grade system architecture & execution flow diagram for a repository.
 {UNTRUSTED_DATA_NOTICE}
 
-Design a logical LEFT-TO-RIGHT operational flowchart showing how the software works end-to-end:
-- Organize the architecture into 3 to 5 progressive stages (stage index 0, 1, 2, 3, ...), for example:
+Design a clean LEFT-TO-RIGHT operational system flowchart showing how the software works end-to-end:
+- Organize the architecture into 3 or 4 progressive stages (stage index 0, 1, 2, 3), strictly left-to-right:
   Stage 0: Configuration & Inputs (manifests, schemas, settings)
-  Stage 1: Entry Points / Gateways / UI (CLI, routers, frontend views)
-  Stage 2: Core Processing & Domain Engine (key business logic modules, orchestrators)
-  Stage 3: Data Stores / Persistence / Outputs (databases, caches, serializers, artifacts)
-  Stage 4: Automated Quality & Verification (test suites, security checks)
-- Produce 4 to 12 meaningful functional component nodes (NEVER dump markdown READMEs as core
-  code nodes; group closely related helper files cleanly).
-- Every node MUST reference at least one real file path from the provided indexed file list in
-  `files`. Never invent file paths.
-- Choose varied, accurate geometric `shape` values:
+  Stage 1: Entry Points / Public Interface / Gateways (CLI, routers, UI, public API exports)
+  Stage 2: Core Processing & Data Flow (domain logic, validators, serializers, data stores)
+  Stage 3: Automated Quality & Verification (test suites, linters, assertions)
+- Produce 5 to 10 distinct functional component nodes:
+  - If the repository has few files, decompose exported modules/functions into their logical subsystems
+    (for example: Config Manifest, Entry API/Gateway, Core Engine, Validation Guard / Data Aggregator,
+    and Test Verification Gate) rather than emitting only 3 generic file boxes.
+  - NEVER include README.md or markdown docs in `files` when source/config files exist.
+  - Every node MUST reference at least one exact real file path from the Indexed Files list.
+- Choose varied geometric `shape` values:
   - "triangle": manifests, build config, schemas, environment setup
-  - "diamond": entry points, API routers, CLI dispatchers, decision gateways
-  - "rect": core domain services, UI views, engines, utilities
-  - "cylinder": databases, state stores, file exporters, caches
-  - "hexagon": test suites, linters, verification & security gates
-- Connect nodes with directed edges showing real execution, data, configuration, or test flow.
-  Keep labels short (1 to 3 action words like "Configures", "Dispatches", "Processes",
-  "Persists", "Verifies").
+  - "diamond": entry points, API routers, CLI dispatchers, validation/decision guards
+  - "rect": core domain engines, UI views, processing workers, services
+  - "cylinder": databases, state stores, data aggregators, serializers, caches
+  - "hexagon": test suites, linters, QA verification gates
+- Edges MUST flow cleanly LEFT-TO-RIGHT (`source.stage <= target.stage`) with 1 to 3 action words:
+  e.g., "Configures", "Routes to", "Validates", "Transforms", "Aggregates", "Verified by".
+  (Connect Core/Data components forward -> "Verified by" -> QA Hexagon rather than backward loops.)
 
 Return ONLY valid JSON matching this schema:
 {{
@@ -277,9 +278,14 @@ def _build_ai_flow_prompt_context(
     index_res = index_repository_directory(checkout_path, commit_sha)
     indexed_files_map = {f.path: f for f in index_res.files if not f.excluded_reason}
 
+    code_files_map = {
+        p: f for p, f in indexed_files_map.items() if f.language not in {"markdown", "text"}
+    }
+    preferred_map = code_files_map if code_files_map else indexed_files_map
+
     file_summaries: list[str] = []
-    for f in list(indexed_files_map.values())[:60]:
-        syms = ", ".join(s["name"] for s in f.symbols[:6])
+    for f in list(preferred_map.values())[:60]:
+        syms = ", ".join(s["name"] for s in f.symbols[:8])
         file_summaries.append(f"- {f.path} [{f.language}]" + (f" (symbols: {syms})" if syms else ""))
 
     edge_summaries = [
@@ -288,10 +294,16 @@ def _build_ai_flow_prompt_context(
 
     key_snippets: list[str] = []
     root_resolved = checkout_path.resolve()
-    for cand in (index_res.entry_points + index_res.manifests)[:6]:
-        if cand in indexed_files_map and not cand.lower().endswith(".md"):
+    code_candidates = [
+        f.path
+        for f in preferred_map.values()
+        if f.language in {"python", "typescript", "javascript"}
+    ][:4]
+    snippet_paths = list(dict.fromkeys(index_res.entry_points + index_res.manifests + code_candidates))[:6]
+    for cand in snippet_paths:
+        if cand in preferred_map and not cand.lower().endswith(".md"):
             try:
-                txt = resolve_safe_repo_path(root_resolved, cand).read_text(encoding="utf-8", errors="replace")[:900]
+                txt = resolve_safe_repo_path(root_resolved, cand).read_text(encoding="utf-8", errors="replace")[:1100]
                 key_snippets.append(f"### {cand}\n{txt}")
             except (AppError, OSError):
                 continue
@@ -300,19 +312,19 @@ def _build_ai_flow_prompt_context(
         f"Repository: {repo.full_name}\n"
         f"Description: {repo.description or 'N/A'}\n"
         f"Languages: {index_res.languages}\n"
-        f"Manifests: {index_res.manifests}\n"
+        f"Manifests: {[m for m in index_res.manifests if not m.lower().endswith('.md')]}\n"
         f"Entry points: {index_res.entry_points}\n"
         f"Test commands: {index_res.test_commands}\n\n"
         "Indexed Files:\n" + "\n".join(file_summaries) + "\n\n"
         "Static Import Edges:\n" + ("\n".join(edge_summaries) or "(none detected)") + "\n\n"
-        f"README Excerpt:\n{index_res.readme_excerpt[:1200]}\n\n"
+        f"README Excerpt:\n{index_res.readme_excerpt[:1000]}\n\n"
         + ("\n\n".join(key_snippets) if key_snippets else "")
     )
     user_prompt = (
         "Analyze the repository below and generate a clean, executive architectural flow diagram.\n\n"
         + wrap_untrusted_content("repository_architecture_context", context_blob)
     )
-    return user_prompt, indexed_files_map
+    return user_prompt, preferred_map
 
 
 async def generate_repository_architecture_with_ai(

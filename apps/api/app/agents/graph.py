@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
@@ -225,8 +226,16 @@ def _record_tool_exec(
         actor_type="tool",
         actor_id=tool_name,
         stage=ctx.task.current_stage,
-        summary=f"{tool_name}: {output_summary[:240]}",
-        payload={"tool_execution_id": te.id, "duration_ms": duration_ms, "exit_code": exit_code},
+        summary=output_summary[:240],
+        payload={
+            "tool_execution_id": te.id,
+            "tool_name": tool_name,
+            "status": status,
+            "input_summary": input_summary[:300],
+            "output_summary": output_summary[:500],
+            "duration_ms": duration_ms,
+            "exit_code": exit_code,
+        },
     )
     ctx.db.commit()
     return te
@@ -264,6 +273,7 @@ def build_phase1_graph(ctx: GraphContext):
             "Indexing repository files, manifests, entry points, and test layout.",
         )
 
+        analyst_start = time.monotonic()
         idx_row = index_repository(ctx.db, ctx.user, ctx.repo.id)
         ctx.task.base_sha = idx_row.commit_sha
         ctx.db.commit()
@@ -284,12 +294,14 @@ def build_phase1_graph(ctx: GraphContext):
         search_hits: list[dict[str, Any]] = []
         for kw in keywords:
             search_hits.extend(search_repository(checkout_path, kw, max_matches=8))
+        analyst_ms = int((time.monotonic() - analyst_start) * 1000)
         _record_tool_exec(
             ctx,
             agent_run_id=run.id,
             tool_name="repo_index_and_search",
             input_summary=f"commit={idx_row.commit_sha[:8]}, keywords={keywords}",
             output_summary=f"Indexed {len(file_paths)} files, {len(search_hits)} search matches.",
+            duration_ms=analyst_ms,
         )
 
         relevant = list(dict.fromkeys([h["path"] for h in search_hits] + file_paths[:10]))[:12]

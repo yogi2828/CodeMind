@@ -22,6 +22,7 @@ import { DiffViewer } from "@/components/DiffViewer";
 import { ErrorState, LoadingState } from "@/components/EmptyAndErrorStates";
 import { StageTimeline } from "@/components/StageTimeline";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ToolTimeline } from "@/components/ToolTimeline";
 
 type TabId = "overview" | "plan" | "changes" | "tests" | "security" | "logs" | "artifacts";
 
@@ -50,6 +51,7 @@ export const TaskWorkspacePage: React.FC = () => {
   const eventsQuery = useQuery({
     queryKey: ["taskEvents", id],
     queryFn: () => api.getTaskEvents(id, 0),
+    refetchInterval: 3000,
   });
   const planQuery = useQuery({
     queryKey: ["taskPlan", id],
@@ -96,12 +98,20 @@ export const TaskWorkspacePage: React.FC = () => {
   });
 
   useEffect(() => {
-    if (eventsQuery.data) {
-      setLiveEvents(eventsQuery.data);
-    }
+    setLiveEvents([]);
+  }, [id]);
+
+  useEffect(() => {
+    if (!eventsQuery.data) return;
+    setLiveEvents((prev) => {
+      const merged = new Map<number, TaskEvent>();
+      for (const ev of prev) merged.set(ev.seq, ev);
+      for (const ev of eventsQuery.data) merged.set(ev.seq, ev);
+      return Array.from(merged.values()).sort((a, b) => a.seq - b.seq);
+    });
   }, [eventsQuery.data]);
 
-  // SSE event subscription with backfill
+  // SSE event subscription with deterministic seq merge & query invalidation
   useEffect(() => {
     if (!id) return;
     const source = new EventSource(`${API_BASE_URL}/api/v1/tasks/${id}/events?stream=true&last_seq=0`, {
@@ -110,10 +120,28 @@ export const TaskWorkspacePage: React.FC = () => {
     const onEvent = (ev: MessageEvent) => {
       try {
         const parsed = JSON.parse(ev.data) as TaskEvent;
-        setLiveEvents((prev) =>
-          prev.some((p) => p.seq === parsed.seq) ? prev : [...prev, parsed]
-        );
+        setLiveEvents((prev) => {
+          const merged = new Map<number, TaskEvent>();
+          for (const item of prev) merged.set(item.seq, item);
+          merged.set(parsed.seq, parsed);
+          return Array.from(merged.values()).sort((a, b) => a.seq - b.seq);
+        });
         queryClient.invalidateQueries({ queryKey: ["task", id] });
+        if (parsed.type.startsWith("tool.") || parsed.type.startsWith("agent.")) {
+          queryClient.invalidateQueries({ queryKey: ["taskTools", id] });
+          queryClient.invalidateQueries({ queryKey: ["taskAgents", id] });
+        }
+        if (parsed.type === "plan.ready") {
+          queryClient.invalidateQueries({ queryKey: ["taskPlan", id] });
+        } else if (parsed.type === "diff.updated") {
+          queryClient.invalidateQueries({ queryKey: ["taskDiff", id] });
+        } else if (parsed.type === "test.reported") {
+          queryClient.invalidateQueries({ queryKey: ["taskTests", id] });
+        } else if (parsed.type === "security.finding") {
+          queryClient.invalidateQueries({ queryKey: ["taskSecurity", id] });
+        } else if (parsed.type === "pr.created") {
+          queryClient.invalidateQueries({ queryKey: ["taskPR", id] });
+        }
       } catch {
         // ignore keepalive/non-JSON
       }
@@ -491,7 +519,12 @@ export const TaskWorkspacePage: React.FC = () => {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
             Workflow Stages
           </h2>
-          <StageTimeline currentStage={task.current_stage} status={task.status} />
+          <StageTimeline
+            currentStage={task.current_stage}
+            status={task.status}
+            debugAttempts={task.debug_attempts}
+            events={liveEvents}
+          />
         </div>
 
         {/* Center: Tabs & Live Activity */}
@@ -525,27 +558,16 @@ export const TaskWorkspacePage: React.FC = () => {
                   {task.prompt}
                 </p>
               </div>
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Live Agent & Tool Timeline ({liveEvents.length})
-                </h3>
-                <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
-                  {liveEvents.map((ev) => (
-                    <div
-                      key={ev.event_id}
-                      className="rounded-xl border border-slate-800/90 bg-slate-950/70 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="font-mono text-indigo-300">
-                          [{ev.actor.id}] {ev.type}
-                        </span>
-                        <span>{new Date(ev.timestamp).toLocaleTimeString()}</span>
-                      </div>
-                      <p className="mt-1 text-slate-200">{ev.summary}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <ToolTimeline
+                events={liveEvents}
+                tools={toolsQuery.data}
+                agents={agentsQuery.data}
+                isRunning={
+                  !["completed", "failed", "cancelled", "rejected", "awaiting_plan_approval", "awaiting_change_approval", "ready_for_pr"].includes(
+                    task.status
+                  )
+                }
+              />
             </div>
           )}
 
@@ -686,31 +708,77 @@ export const TaskWorkspacePage: React.FC = () => {
 
           {tab === "logs" && (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-xs">
-                <h3 className="mb-2 flex items-center gap-1.5 font-semibold text-white">
-                  <Terminal className="h-4 w-4 text-indigo-400" /> Agent Runs & Tool Executions
-                </h3>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 font-semibold text-white">
+                    <Terminal className="h-4 w-4 text-indigo-400" /> Chronological Execution Trace
+                  </h3>
+                  <span className="text-[11px] text-slate-400">
+                    {(agentsQuery.data ?? []).length} agent runs • {(toolsQuery.data ?? []).length} tool calls
+                  </span>
+                </div>
                 <div className="space-y-2">
-                  {(agentsQuery.data ?? []).map((a) => (
-                    <div key={a.id} className="rounded-lg bg-slate-950 p-2.5">
-                      <div className="flex justify-between text-slate-300">
-                        <span className="font-semibold">{a.agent_name}</span>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {a.model_provider}/{a.model_name || "none"}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-400">{a.rationale}</p>
-                    </div>
-                  ))}
-                  {(toolsQuery.data ?? []).map((t) => (
-                    <div key={t.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                      <div className="flex justify-between font-mono text-[11px] text-indigo-300">
-                        <span>{t.tool_name}</span>
-                        <span>{t.duration_ms}ms</span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-300">{t.output_summary}</p>
-                    </div>
-                  ))}
+                  {[
+                    ...(agentsQuery.data ?? []).map((a) => ({
+                      kind: "agent" as const,
+                      ts: new Date(a.started_at).getTime(),
+                      key: `a-${a.id}`,
+                      agent: a,
+                    })),
+                    ...(toolsQuery.data ?? []).map((t) => ({
+                      kind: "tool" as const,
+                      ts: new Date(t.created_at).getTime(),
+                      key: `t-${t.id}`,
+                      tool: t,
+                    })),
+                  ]
+                    .sort((x, y) => x.ts - y.ts)
+                    .map((entry) =>
+                      entry.kind === "agent" ? (
+                        <div key={entry.key} className="rounded-xl border border-indigo-900/50 bg-slate-950 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-slate-300">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                                Agent
+                              </span>
+                              <span className="font-semibold text-white">{entry.agent.agent_name}</span>
+                              <StatusBadge status={entry.agent.status} />
+                            </div>
+                            <span className="font-mono text-[11px] text-slate-400">
+                              {entry.agent.model_provider}/{entry.agent.model_name || "none"} •{" "}
+                              {new Date(entry.agent.started_at).toLocaleTimeString()}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-slate-400">{entry.agent.rationale}</p>
+                        </div>
+                      ) : (
+                        <div key={entry.key} className="rounded-xl border border-cyan-900/50 bg-slate-950 p-3 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-cyan-300">
+                                Tool
+                              </span>
+                              <span className="font-mono text-[11px] font-semibold text-cyan-200">
+                                {entry.tool.tool_name}
+                              </span>
+                              <StatusBadge status={entry.tool.status} />
+                            </div>
+                            <span className="font-mono text-[11px] text-slate-400">
+                              exit {entry.tool.exit_code ?? 0} • {entry.tool.duration_ms}ms •{" "}
+                              {new Date(entry.tool.created_at).toLocaleTimeString()}
+                            </span>
+                          </div>
+                          {entry.tool.input_summary ? (
+                            <p className="font-mono text-[11px] text-slate-400">
+                              IN: <span className="text-slate-300">{entry.tool.input_summary}</span>
+                            </p>
+                          ) : null}
+                          <p className="font-mono text-[11px] text-emerald-300">
+                            OUT: {entry.tool.output_summary}
+                          </p>
+                        </div>
+                      )
+                    )}
                 </div>
               </div>
             </div>

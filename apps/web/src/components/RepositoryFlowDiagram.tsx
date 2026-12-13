@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   FileDown,
+  ImageDown,
   Maximize2,
   Minimize2,
   Network,
@@ -47,71 +48,71 @@ interface PaletteSpec {
 
 const PALETTE: Record<string, PaletteSpec> = {
   manifests: {
-    gradStart: "#2b1908",
-    gradEnd: "#170e05",
+    gradStart: "#3b2106",
+    gradEnd: "#1a0e03",
     stroke: "#f59e0b",
     accent: "#fbbf24",
-    tagBg: "rgba(245, 158, 11, 0.16)",
-    tagText: "#fcd34d",
+    tagBg: "rgba(245, 158, 11, 0.18)",
+    tagText: "#fde68a",
     defaultShape: "triangle",
     badge: "CONFIG",
   },
   entrypoints: {
-    gradStart: "#062e24",
+    gradStart: "#07382b",
     gradEnd: "#041c16",
     stroke: "#10b981",
     accent: "#34d399",
-    tagBg: "rgba(16, 185, 129, 0.16)",
+    tagBg: "rgba(16, 185, 129, 0.18)",
     tagText: "#6ee7b7",
     defaultShape: "diamond",
-    badge: "ENTRY",
+    badge: "ENTRY API",
   },
   ui: {
-    gradStart: "#0b2942",
-    gradEnd: "#081b2e",
+    gradStart: "#0c3150",
+    gradEnd: "#071a2c",
     stroke: "#38bdf8",
     accent: "#7dd3fc",
-    tagBg: "rgba(56, 189, 248, 0.16)",
+    tagBg: "rgba(56, 189, 248, 0.18)",
     tagText: "#bae6fd",
     defaultShape: "rect",
     badge: "UI VIEW",
   },
   api: {
-    gradStart: "#1e1b4b",
-    gradEnd: "#131133",
+    gradStart: "#231f5c",
+    gradEnd: "#131036",
     stroke: "#818cf8",
     accent: "#a5b4fc",
-    tagBg: "rgba(129, 140, 248, 0.18)",
+    tagBg: "rgba(129, 140, 248, 0.2)",
     tagText: "#c7d2fe",
     defaultShape: "rect",
     badge: "API ROUTE",
   },
   core: {
-    gradStart: "#24144a",
-    gradEnd: "#150c2e",
+    gradStart: "#2b1759",
+    gradEnd: "#150b2e",
     stroke: "#a78bfa",
     accent: "#c4b5fd",
-    tagBg: "rgba(167, 139, 250, 0.18)",
+    tagBg: "rgba(167, 139, 250, 0.2)",
     tagText: "#ddd6fe",
     defaultShape: "rect",
     badge: "CORE ENGINE",
   },
   data: {
-    gradStart: "#0c2d3a",
-    gradEnd: "#071c26",
+    gradStart: "#0b3647",
+    gradEnd: "#061b24",
     stroke: "#22d3ee",
     accent: "#67e8f9",
-    tagBg: "rgba(34, 211, 238, 0.16)",
+    tagBg: "rgba(34, 211, 238, 0.18)",
     tagText: "#a5f3fc",
     defaultShape: "cylinder",
     badge: "DATA / I/O",
   },
   tests: {
-    gradStart: "#112233",
-    gradEnd: "#0a1521",
+    gradStart: "#0f2e3a",
+    gradEnd: "#081720",
     stroke: "#2dd4bf",
     accent: "#5eead4",
-    tagBg: "rgba(45, 212, 191, 0.15)",
+    tagBg: "rgba(45, 212, 191, 0.18)",
     tagText: "#99f6e4",
     defaultShape: "hexagon",
     badge: "QA GATE",
@@ -122,126 +123,224 @@ function truncate(str: string, max: number): string {
   return str.length > max ? str.slice(0, max - 1) + "…" : str;
 }
 
+/** Build a smooth corner-rounded SVG path from polygon vertices. */
+function roundedPolyPath(pts: Array<[number, number]>, r = 10): string {
+  const n = pts.length;
+  const parts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const pPrev = pts[(i - 1 + n) % n];
+    const pCurr = pts[i];
+    const pNext = pts[(i + 1) % n];
+
+    const v1x = pPrev[0] - pCurr[0];
+    const v1y = pPrev[1] - pCurr[1];
+    const len1 = Math.hypot(v1x, v1y) || 1;
+
+    const v2x = pNext[0] - pCurr[0];
+    const v2y = pNext[1] - pCurr[1];
+    const len2 = Math.hypot(v2x, v2y) || 1;
+
+    const rr1 = Math.min(r, len1 * 0.32);
+    const rr2 = Math.min(r, len2 * 0.32);
+
+    const aX = pCurr[0] + (v1x / len1) * rr1;
+    const aY = pCurr[1] + (v1y / len1) * rr1;
+    const bX = pCurr[0] + (v2x / len2) * rr2;
+    const bY = pCurr[1] + (v2y / len2) * rr2;
+
+    if (i === 0) {
+      parts.push(`M ${aX.toFixed(1)} ${aY.toFixed(1)}`);
+    } else {
+      parts.push(`L ${aX.toFixed(1)} ${aY.toFixed(1)}`);
+    }
+    parts.push(`Q ${pCurr[0].toFixed(1)} ${pCurr[1].toFixed(1)} ${bX.toFixed(1)} ${bY.toFixed(1)}`);
+  }
+  parts.push("Z");
+  return parts.join(" ");
+}
+
 function renderDesignerNode(
   node: PositionedNode,
   isSelected: boolean,
   isHovered: boolean,
-  isDimmed: boolean
+  isDimmed: boolean,
+  hasInEdge: boolean,
+  hasOutEdge: boolean
 ) {
   const pal = PALETTE[node.layer] || PALETTE.core;
   const shape = node.resolvedShape;
   const { x, y, w, h } = node;
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const opacity = isDimmed ? 0.28 : 1;
+  const opacity = isDimmed ? 0.25 : 1;
   const stroke = isSelected ? "#ffffff" : isHovered ? pal.accent : pal.stroke;
-  const strokeWidth = isSelected ? 2.4 : isHovered ? 2 : 1.4;
+  const strokeWidth = isSelected ? 2.4 : isHovered ? 2 : 1.5;
   const gradUrl = `url(#cm-grad-${node.layer in PALETTE ? node.layer : "core"})`;
-  const titleText = truncate(node.title || node.label, 23);
-  const subText = truncate(node.path, 28);
-  const fileCount = (node.files?.length || 1);
-  const metaChip = `${pal.badge} • ${node.symbol_count} sym${fileCount > 1 ? ` • ${fileCount} files` : ""}`;
+  const titleText = truncate(node.title || node.label, 22);
+  const subText = truncate(node.path, 26);
+
+  // Subtle socket connection ports on left/right center
+  const ports = (
+    <g>
+      {hasInEdge ? (
+        <circle cx={x} cy={cy} r={4.2} fill="#020617" stroke={pal.accent} strokeWidth={1.6} />
+      ) : null}
+      {hasOutEdge ? (
+        <circle cx={x + w} cy={cy} r={4.2} fill="#020617" stroke={pal.accent} strokeWidth={1.6} />
+      ) : null}
+    </g>
+  );
 
   if (shape === "triangle") {
-    // Wide architectural pyramid with safe lower text tray so labels never hit diagonals
-    const pts = `${cx},${y + 2} ${x + w - 4},${y + h - 2} ${x + 4},${y + h - 2}`;
+    // Sleek soft-cornered architectural pyramid (no box stickers glued over it)
+    const d = roundedPolyPath(
+      [
+        [cx, y - 4],
+        [x + w, y + h],
+        [x, y + h],
+      ],
+      14
+    );
     return (
       <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
-        <polygon points={pts} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
-        <rect
-          x={cx - 32}
-          y={y + 22}
-          width={64}
-          height={15}
-          rx={7.5}
-          fill={pal.tagBg}
-          stroke={pal.stroke}
-          strokeOpacity={0.5}
-          strokeWidth={0.8}
-        />
+        <path d={d} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
         <text
           x={cx}
-          y={y + 32.5}
+          y={y + 42}
           textAnchor="middle"
           fill={pal.tagText}
           fontSize="8.5"
           fontWeight="700"
-          letterSpacing="0.06em"
+          letterSpacing="0.08em"
           fontFamily="Inter, system-ui, sans-serif"
         >
-          {pal.badge}
+          ▲ {pal.badge}
         </text>
-        <rect
-          x={x + 22}
-          y={y + 44}
-          width={w - 44}
-          height={42}
-          rx={8}
-          fill="rgba(2, 6, 23, 0.72)"
-          stroke={pal.stroke}
-          strokeOpacity={0.35}
-          strokeWidth={0.8}
-        />
         <text
           x={cx}
           y={y + 62}
           textAnchor="middle"
           fill="#f8fafc"
-          fontSize="11.5"
+          fontSize="12"
           fontWeight="700"
           fontFamily="Inter, system-ui, sans-serif"
         >
-          {truncate(titleText, 20)}
+          {truncate(titleText, 18)}
         </text>
+        <line
+          x1={cx - 46}
+          y1={y + 70}
+          x2={cx + 46}
+          y2={y + 70}
+          stroke={pal.stroke}
+          strokeOpacity={0.35}
+          strokeWidth={1}
+        />
         <text
           x={cx}
-          y={y + 78}
+          y={y + 84}
           textAnchor="middle"
           fill="#cbd5e1"
           fontSize="9.5"
           fontFamily="JetBrains Mono, ui-monospace, monospace"
         >
-          {truncate(node.label, 22)}
+          {truncate(node.label, 20)}
         </text>
+        {ports}
       </g>
     );
   }
 
   if (shape === "diamond") {
-    // Precision diamond gateway with frosted center label pill across the wide equator
-    const pts = `${cx},${y + 2} ${x + w - 2},${cy} ${cx},${y + h - 2} ${x + 2},${cy}`;
+    // Smooth corner-rounded diamond router without glued box overlays
+    const d = roundedPolyPath(
+      [
+        [cx, y - 4],
+        [x + w + 4, cy],
+        [cx, y + h + 4],
+        [x - 4, cy],
+      ],
+      12
+    );
     return (
       <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
-        <polygon points={pts} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
-        <rect
-          x={x + 22}
-          y={cy - 22}
-          width={w - 44}
-          height={44}
-          rx={9}
-          fill="rgba(2, 6, 23, 0.82)"
-          stroke={pal.stroke}
-          strokeOpacity={0.45}
-          strokeWidth={0.9}
-        />
+        <path d={d} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
         <text
           x={cx}
-          y={cy - 6}
+          y={cy - 16}
           textAnchor="middle"
           fill={pal.tagText}
-          fontSize="8"
+          fontSize="8.5"
           fontWeight="700"
           letterSpacing="0.08em"
           fontFamily="Inter, system-ui, sans-serif"
         >
-          {pal.badge} • {node.language.toUpperCase()}
+          ◆ {pal.badge}
         </text>
         <text
           x={cx}
-          y={cy + 8}
+          y={cy + 3}
           textAnchor="middle"
           fill="#f8fafc"
-          fontSize="11.5"
+          fontSize="12"
+          fontWeight="700"
+          fontFamily="Inter, system-ui, sans-serif"
+        >
+          {truncate(titleText, 19)}
+        </text>
+        <text
+          x={cx}
+          y={cy + 20}
+          textAnchor="middle"
+          fill="#94a3b8"
+          fontSize="9.2"
+          fontFamily="JetBrains Mono, ui-monospace, monospace"
+        >
+          {truncate(node.label, 20)}
+        </text>
+        {ports}
+      </g>
+    );
+  }
+
+  if (shape === "cylinder") {
+    const rx = (w - 10) / 2;
+    const ry = 11;
+    const bx = x + 5;
+    const bw = w - 10;
+    const bodyPath = `M ${bx},${y + ry} L ${bx},${y + h - ry} A ${rx},${ry} 0 0 0 ${bx + bw},${y + h - ry} L ${bx + bw},${y + ry} Z`;
+    return (
+      <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
+        <path d={bodyPath} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
+        <ellipse cx={cx} cy={y + ry} rx={rx} ry={ry} fill={pal.gradStart} stroke={stroke} strokeWidth={strokeWidth} />
+        <ellipse
+          cx={cx}
+          cy={y + ry}
+          rx={rx - 18}
+          ry={ry - 4.5}
+          fill="none"
+          stroke={pal.accent}
+          strokeOpacity={0.3}
+          strokeWidth={1}
+        />
+        <text
+          x={cx}
+          y={y + 39}
+          textAnchor="middle"
+          fill={pal.tagText}
+          fontSize="8.5"
+          fontWeight="700"
+          letterSpacing="0.07em"
+          fontFamily="Inter, system-ui, sans-serif"
+        >
+          ⛁ {pal.badge}
+        </text>
+        <text
+          x={cx}
+          y={y + 58}
+          textAnchor="middle"
+          fill="#f8fafc"
+          fontSize="12"
           fontWeight="700"
           fontFamily="Inter, system-ui, sans-serif"
         >
@@ -249,144 +348,113 @@ function renderDesignerNode(
         </text>
         <text
           x={cx}
-          y={cy + 19}
+          y={y + 75}
           textAnchor="middle"
           fill="#94a3b8"
-          fontSize="8.5"
-          fontFamily="JetBrains Mono, ui-monospace, monospace"
-        >
-          {truncate(node.label, 22)}
-        </text>
-      </g>
-    );
-  }
-
-  if (shape === "cylinder") {
-    const rx = (w - 8) / 2;
-    const ry = 10;
-    const bx = x + 4;
-    const bw = w - 8;
-    const bodyPath = `M ${bx},${y + ry + 2} L ${bx},${y + h - ry - 2} A ${rx},${ry} 0 0 0 ${bx + bw},${y + h - ry - 2} L ${bx + bw},${y + ry + 2} Z`;
-    return (
-      <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
-        <path d={bodyPath} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
-        <ellipse cx={cx} cy={y + ry + 2} rx={rx} ry={ry} fill={pal.gradStart} stroke={stroke} strokeWidth={strokeWidth} />
-        <ellipse cx={cx} cy={y + ry + 2} rx={rx - 14} ry={ry - 4} fill="none" stroke={pal.accent} strokeOpacity={0.28} strokeWidth={1} />
-        <rect x={cx - 34} y={y + 24} width={68} height={14} rx={7} fill={pal.tagBg} />
-        <text
-          x={cx}
-          y={y + 34}
-          textAnchor="middle"
-          fill={pal.tagText}
-          fontSize="8"
-          fontWeight="700"
-          letterSpacing="0.06em"
-          fontFamily="Inter, system-ui, sans-serif"
-        >
-          {pal.badge}
-        </text>
-        <text
-          x={cx}
-          y={y + 54}
-          textAnchor="middle"
-          fill="#f8fafc"
-          fontSize="11.5"
-          fontWeight="700"
-          fontFamily="Inter, system-ui, sans-serif"
-        >
-          {titleText}
-        </text>
-        <text
-          x={cx}
-          y={y + 71}
-          textAnchor="middle"
-          fill="#94a3b8"
-          fontSize="9"
+          fontSize="9.2"
           fontFamily="JetBrains Mono, ui-monospace, monospace"
         >
           {truncate(subText, 24)}
         </text>
+        {ports}
       </g>
     );
   }
 
   if (shape === "hexagon") {
-    const pad = 20;
-    const pts = `${x + pad},${y + 2} ${x + w - pad},${y + 2} ${x + w - 2},${cy} ${x + w - pad},${y + h - 2} ${x + pad},${y + h - 2} ${x + 2},${cy}`;
+    const cham = 24;
+    const d = roundedPolyPath(
+      [
+        [x + cham, y],
+        [x + w - cham, y],
+        [x + w, cy],
+        [x + w - cham, y + h],
+        [x + cham, y + h],
+        [x, cy],
+      ],
+      10
+    );
     return (
       <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
-        <polygon points={pts} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
-        <rect x={cx - 36} y={y + 13} width={72} height={15} rx={7.5} fill={pal.tagBg} />
+        <path d={d} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
         <text
           x={cx}
-          y={y + 23.5}
+          y={y + 28}
           textAnchor="middle"
           fill={pal.tagText}
-          fontSize="8"
+          fontSize="8.5"
           fontWeight="700"
-          letterSpacing="0.06em"
+          letterSpacing="0.08em"
           fontFamily="Inter, system-ui, sans-serif"
         >
-          {pal.badge}
+          ⬡ {pal.badge}
         </text>
         <text
           x={cx}
-          y={y + 47}
+          y={y + 50}
           textAnchor="middle"
           fill="#f8fafc"
-          fontSize="11.5"
+          fontSize="12"
           fontWeight="700"
           fontFamily="Inter, system-ui, sans-serif"
         >
-          {truncate(titleText, 21)}
+          {truncate(titleText, 20)}
         </text>
         <text
           x={cx}
-          y={y + 64}
+          y={y + 68}
           textAnchor="middle"
           fill="#94a3b8"
-          fontSize="9"
+          fontSize="9.2"
           fontFamily="JetBrains Mono, ui-monospace, monospace"
         >
           {truncate(subText, 22)}
         </text>
         <text
           x={cx}
-          y={y + 79}
+          y={y + 83}
           textAnchor="middle"
           fill={pal.accent}
           fontSize="8.5"
           fontFamily="Inter, system-ui, sans-serif"
-          opacity={0.9}
+          opacity={0.88}
         >
-          {node.symbol_count} symbols
+          {node.symbol_count} checks / symbols
         </text>
+        {ports}
       </g>
     );
   }
 
-  // Sleek Studio Rounded Card with left semantic rail
+  // Refined Studio Engineering Card (Rect)
   return (
     <g opacity={opacity} filter={isSelected ? "url(#cm-glow)" : "url(#cm-shadow)"}>
-      <rect x={x + 2} y={y + 2} width={w - 4} height={h - 4} rx={14} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
+      <rect x={x} y={y} width={w} height={h} rx={14} fill={gradUrl} stroke={stroke} strokeWidth={strokeWidth} />
       <rect x={x + 8} y={y + 14} width={4} height={h - 28} rx={2} fill={pal.accent} />
-      <rect x={x + 20} y={y + 12} width={Math.min(168, metaChip.length * 5.8 + 14)} height={16} rx={6} fill={pal.tagBg} />
+      <rect
+        x={x + 20}
+        y={y + 13}
+        width={Math.min(180, (pal.badge.length + 10) * 5.6 + 14)}
+        height={17}
+        rx={6}
+        fill={pal.tagBg}
+      />
       <text
-        x={x + 27}
-        y={y + 23}
+        x={x + 28}
+        y={y + 24.5}
         fill={pal.tagText}
-        fontSize="8"
+        fontSize="8.5"
         fontWeight="700"
         letterSpacing="0.05em"
         fontFamily="Inter, system-ui, sans-serif"
       >
-        {metaChip}
+        {pal.badge} • {node.symbol_count} SYM
       </text>
       <text
         x={x + 20}
-        y={y + 47}
+        y={y + 49}
         fill="#f8fafc"
-        fontSize="12"
+        fontSize="12.5"
         fontWeight="700"
         fontFamily="Inter, system-ui, sans-serif"
       >
@@ -394,9 +462,9 @@ function renderDesignerNode(
       </text>
       <text
         x={x + 20}
-        y={y + 64}
+        y={y + 66}
         fill="#94a3b8"
-        fontSize="9.2"
+        fontSize="9.3"
         fontFamily="JetBrains Mono, ui-monospace, monospace"
       >
         {subText}
@@ -404,7 +472,7 @@ function renderDesignerNode(
       {node.description ? (
         <text
           x={x + 20}
-          y={y + 80}
+          y={y + 82}
           fill="#64748b"
           fontSize="8.8"
           fontFamily="Inter, system-ui, sans-serif"
@@ -412,6 +480,7 @@ function renderDesignerNode(
           {truncate(node.description, 33)}
         </text>
       ) : null}
+      {ports}
     </g>
   );
 }
@@ -434,7 +503,6 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const stageBuckets = useMemo(() => {
-    // Group either by explicit AI stage indices or deterministic layer order
     if (flow.stages && flow.stages.length > 0) {
       return flow.stages
         .map((st) => ({
@@ -463,23 +531,25 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
       }));
   }, [flow.stages, flow.nodes, flow.layers]);
 
+  // Vertically centered balanced swimlane geometry
   const layout = useMemo(() => {
-    const colWidth = 248;
-    const colGap = 78;
+    const colWidth = 252;
+    const colGap = 94;
     const nodeW = 224;
-    const nodeH = 96;
-    const rowGap = 34;
-    const padX = 36;
-    const padY = 82;
+    const nodeH = 98;
+    const rowGap = 36;
+    const padX = 40;
+    const padY = 88;
+
+    const maxRows = Math.max(1, ...stageBuckets.map((b) => Math.min(7, b.nodes.length)));
+    const maxColContentH = maxRows * nodeH + (maxRows - 1) * rowGap;
 
     const positioned: PositionedNode[] = [];
     const byId = new Map<string, PositionedNode>();
     const colMeta: Array<{ key: string; title: string; subtitle: string; x: number; w: number; count: number }> = [];
-    let maxRows = 1;
 
     stageBuckets.forEach((bucket, colIdx) => {
       const slice = bucket.nodes.slice(0, 7);
-      maxRows = Math.max(maxRows, slice.length);
       const colX = padX + colIdx * (colWidth + colGap);
       colMeta.push({
         key: bucket.key,
@@ -490,13 +560,16 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
         count: bucket.nodes.length,
       });
 
+      const thisContentH = slice.length * nodeH + Math.max(0, slice.length - 1) * rowGap;
+      const startY = padY + (maxColContentH - thisContentH) / 2;
+
       slice.forEach((n, rowIdx) => {
         const pal = PALETTE[n.layer] || PALETTE.core;
         const resolvedShape = n.shape || pal.defaultShape;
         const pn: PositionedNode = {
           ...n,
           x: colX + (colWidth - nodeW) / 2,
-          y: padY + rowIdx * (nodeH + rowGap),
+          y: startY + rowIdx * (nodeH + rowGap),
           w: nodeW,
           h: nodeH,
           resolvedShape,
@@ -507,11 +580,11 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
     });
 
     const width = Math.max(
-      760,
+      820,
       padX * 2 + stageBuckets.length * colWidth + Math.max(0, stageBuckets.length - 1) * colGap
     );
-    const height = Math.max(360, padY + maxRows * (nodeH + rowGap) + 46);
-    return { positioned, byId, colMeta, width, height, padY };
+    const height = Math.max(380, padY + maxColContentH + 54);
+    return { positioned, byId, colMeta, width, height };
   }, [stageBuckets]);
 
   const activeFocusId = hoveredId ?? selectedId;
@@ -525,6 +598,9 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
     ...focusIncoming.map((e) => e.source),
     ...focusOutgoing.map((e) => e.target),
   ]);
+
+  const inEdgeSet = useMemo(() => new Set(flow.edges.map((e) => e.target)), [flow.edges]);
+  const outEdgeSet = useMemo(() => new Set(flow.edges.map((e) => e.source)), [flow.edges]);
 
   const handleCopyMermaid = async () => {
     try {
@@ -559,42 +635,53 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const renderSvgToPngDataUrl = async (scale = 3): Promise<string> => {
+    if (!svgRef.current) return "";
+    const serializer = new XMLSerializer();
+    const svgText = serializer.serializeToString(svgRef.current);
+    const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const svgUrl = URL.createObjectURL(svgBlob);
+
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("SVG render failed"));
+      img.src = svgUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = layout.width * scale;
+    canvas.height = layout.height * scale;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#030712";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    }
+    URL.revokeObjectURL(svgUrl);
+    return canvas.toDataURL("image/png");
+  };
+
+  const handleDownloadPng = async () => {
+    const pngData = await renderSvgToPngDataUrl(3);
+    if (!pngData) return;
+    const a = document.createElement("a");
+    a.href = pngData;
+    a.download = `${flow.full_name.replace("/", "-")}-architecture.png`;
+    a.click();
+  };
+
   const handleDownloadPdf = async () => {
     if (!svgRef.current) return;
     setExportingPdf(true);
     try {
-      const { jsPDF } = await import("jspdf");
-      const serializer = new XMLSerializer();
-      const svgText = serializer.serializeToString(svgRef.current);
-      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
-      const svgUrl = URL.createObjectURL(svgBlob);
-
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error("SVG render failed"));
-        img.src = svgUrl;
-      });
-
-      const scale = 3;
-      const canvas = document.createElement("canvas");
-      canvas.width = layout.width * scale;
-      canvas.height = layout.height * scale;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = "#030712";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      }
-      URL.revokeObjectURL(svgUrl);
-
-      const pngData = canvas.toDataURL("image/png");
+      const [{ jsPDF }, pngData] = await Promise.all([import("jspdf"), renderSvgToPngDataUrl(3)]);
       const pdf = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
 
       pdf.setFillColor(15, 23, 42);
-      pdf.rect(0, 0, pageW, 68, "F");
+      pdf.rect(0, 0, pageW, 70, "F");
       pdf.setTextColor(248, 250, 252);
       pdf.setFontSize(15);
       pdf.text(flow.title || `CodeMind Architecture Flow — ${flow.full_name}`, 28, 26);
@@ -625,7 +712,7 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
       pdf.setFontSize(8);
       pdf.setTextColor(100, 116, 139);
       pdf.text(
-        "Shapes: Triangle = Manifests/Config | Diamond = Entry Points | Card = UI/API/Core | Cylinder = Data/I/O | Hexagon = QA Tests   •   CodeMind (Developed by Yogendra Karri)",
+        "Shapes: Triangle = Config | Diamond = Entry API | Card = UI/API/Core | Cylinder = Data/I/O | Hexagon = QA Tests   •   CodeMind (Developed by Yogendra Karri)",
         28,
         pageH - 18
       );
@@ -635,10 +722,11 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
     }
   };
 
-  // Precompute fan-out port offsets so parallel arrows never stack directly atop each other
+  // True cubic Bezier midpoint calculation so pills sit dead-center on curved edges
   const edgeGeometry = useMemo(() => {
     const outGroups = new Map<string, number>();
     const inGroups = new Map<string, number>();
+
     return flow.edges
       .map((edge, idx) => {
         const src = layout.byId.get(edge.source);
@@ -655,41 +743,45 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
         const srcOff = (outIdx - (totalOut - 1) / 2) * 14;
         const dstOff = (inIdx - (totalIn - 1) / 2) * 14;
 
-        const forward = src.x + 10 < dst.x;
+        const forward = src.x + 12 < dst.x;
         let pathD: string;
         let labelX: number;
         let labelY: number;
 
         if (forward) {
-          const x1 = src.x + src.w - 2;
+          const x1 = src.x + src.w;
           const y1 = src.y + src.h / 2 + srcOff;
-          const x2 = dst.x + 2;
+          const x2 = dst.x;
           const y2 = dst.y + dst.h / 2 + dstOff;
-          const dx = Math.max(44, Math.abs(x2 - x1) * 0.45);
-          pathD = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-          labelX = (x1 + x2) / 2;
-          labelY = (y1 + y2) / 2 - 2;
+          const dx = Math.max(46, Math.abs(x2 - x1) * 0.48);
+          const cx1 = x1 + dx;
+          const cy1 = y1;
+          const cx2 = x2 - dx;
+          const cy2 = y2;
+          pathD = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+          // Exact cubic Bezier midpoint B(0.5)
+          labelX = 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2;
+          labelY = 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2;
         } else if (Math.abs(src.x - dst.x) < 12) {
-          // Same-column vertical edge routed smoothly along right gutter
-          const topNode = src.y < dst.y ? src : dst;
-          const xStart = src.x + src.w - 6;
+          const xStart = src.x + src.w;
           const yStart = src.y + src.h / 2;
-          const xEnd = dst.x + dst.w - 6;
+          const xEnd = dst.x + dst.w;
           const yEnd = dst.y + dst.h / 2;
-          const bow = 36 + (outIdx % 3) * 12;
-          pathD = `M ${xStart} ${yStart} C ${xStart + bow} ${yStart}, ${xEnd + bow} ${yEnd}, ${xEnd} ${yEnd}`;
-          labelX = topNode.x + topNode.w + bow * 0.72;
+          const bow = 42 + (outIdx % 3) * 14;
+          const cx1 = xStart + bow;
+          const cx2 = xEnd + bow;
+          pathD = `M ${xStart} ${yStart} C ${cx1} ${yStart}, ${cx2} ${yEnd}, ${xEnd} ${yEnd}`;
+          labelX = 0.125 * xStart + 0.375 * cx1 + 0.375 * cx2 + 0.125 * xEnd;
           labelY = (yStart + yEnd) / 2;
         } else {
-          // Backward / verification arc detour cleanly below nodes
           const x1 = src.x + src.w / 2;
-          const y1 = src.y + src.h - 2;
+          const y1 = src.y + src.h;
           const x2 = dst.x + dst.w / 2;
-          const y2 = dst.y + dst.h - 2;
-          const drop = Math.max(y1, y2) + 42 + (idx % 3) * 14;
+          const y2 = dst.y + dst.h;
+          const drop = Math.max(y1, y2) + 48 + (idx % 3) * 14;
           pathD = `M ${x1} ${y1} C ${x1} ${drop}, ${x2} ${drop}, ${x2} ${y2}`;
           labelX = (x1 + x2) / 2;
-          labelY = drop - 10;
+          labelY = 0.25 * (y1 + y2) * 0.5 + 0.75 * drop;
         }
 
         return { edge, idx, pathD, labelX, labelY };
@@ -701,7 +793,7 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
 
   return (
     <div className={fullscreen ? "fixed inset-0 z-50 flex flex-col bg-slate-950 p-5 overflow-auto" : "space-y-4"}>
-      {/* Top Designer Control Bar */}
+      {/* Top Studio Header */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/75 px-4 py-3.5 text-xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
@@ -721,7 +813,7 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                 {isAi ? `AI (${flow.ai_model || flow.ai_provider || "LLM"})` : "Static AST Baseline"}
               </span>
               <span className="text-slate-400">
-                {flow.node_count} components • {flow.edge_count} connections •{" "}
+                {flow.node_count} components • {flow.edge_count} flows •{" "}
                 <code className="text-slate-300">{flow.commit_sha.slice(0, 8)}</code>
               </span>
             </div>
@@ -748,6 +840,14 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
             >
               <FileDown className="h-3.5 w-3.5" />
               {exportingPdf ? "Exporting PDF..." : "Download PDF"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={viewMode !== "diagram"}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              <ImageDown className="h-3.5 w-3.5" /> PNG
             </button>
             <button
               type="button"
@@ -814,11 +914,11 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-9 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1 text-amber-300">▲ Triangle: Config</span>
-                <span className="inline-flex items-center gap-1 text-emerald-300">◆ Diamond: Entry Point</span>
-                <span className="inline-flex items-center gap-1 text-indigo-300">▭ Card: UI/API/Core</span>
-                <span className="inline-flex items-center gap-1 text-cyan-300">⛁ Cylinder: Data/I/O</span>
-                <span className="inline-flex items-center gap-1 text-teal-300">⬡ Hexagon: QA Tests</span>
+                <span className="inline-flex items-center gap-1 text-amber-300">▲ Config</span>
+                <span className="inline-flex items-center gap-1 text-emerald-300">◆ Entry API</span>
+                <span className="inline-flex items-center gap-1 text-indigo-300">▭ Core / Route / UI</span>
+                <span className="inline-flex items-center gap-1 text-cyan-300">⛁ Data / I/O</span>
+                <span className="inline-flex items-center gap-1 text-teal-300">⬡ QA Verification</span>
               </div>
               <div className="inline-flex items-center gap-1.5">
                 <button
@@ -896,24 +996,21 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                 aria-label="Repository visual architecture diagram"
               >
                 <defs>
-                  {/* Blueprint dot grid background */}
-                  <pattern id="cm-dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <circle cx="2" cy="2" r="1" fill="#1e293b" opacity="0.65" />
+                  <pattern id="cm-dot-grid" width="22" height="22" patternUnits="userSpaceOnUse">
+                    <circle cx="2" cy="2" r="1" fill="#1e293b" opacity="0.6" />
                   </pattern>
-                  <radialGradient id="cm-canvas-bg" cx="50%" cy="45%" r="70%">
+                  <radialGradient id="cm-canvas-bg" cx="50%" cy="45%" r="72%">
                     <stop offset="0%" stopColor="#0f172a" />
                     <stop offset="100%" stopColor="#020617" />
                   </radialGradient>
 
-                  {/* Soft drop shadow & selected glow */}
-                  <filter id="cm-shadow" x="-12%" y="-12%" width="124%" height="128%">
-                    <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000000" floodOpacity="0.55" />
+                  <filter id="cm-shadow" x="-14%" y="-14%" width="128%" height="132%">
+                    <feDropShadow dx="0" dy="8" stdDeviation="7" floodColor="#000000" floodOpacity="0.6" />
                   </filter>
-                  <filter id="cm-glow" x="-18%" y="-18%" width="136%" height="136%">
-                    <feDropShadow dx="0" dy="0" stdDeviation="7" floodColor="#6366f1" floodOpacity="0.65" />
+                  <filter id="cm-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="8" floodColor="#6366f1" floodOpacity="0.7" />
                   </filter>
 
-                  {/* Semantic Linear Gradients */}
                   {Object.entries(PALETTE).map(([key, spec]) => (
                     <linearGradient key={key} id={`cm-grad-${key}`} x1="0%" y1="0%" x2="100%" y2="100%">
                       <stop offset="0%" stopColor={spec.gradStart} />
@@ -936,7 +1033,7 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                 <rect x={0} y={0} width={layout.width} height={layout.height} fill="url(#cm-canvas-bg)" />
                 <rect x={0} y={0} width={layout.width} height={layout.height} fill="url(#cm-dot-grid)" />
 
-                {/* Stage Swimlanes & Column Headers */}
+                {/* Stage Swimlanes & Header Pills */}
                 {layout.colMeta.map((col, idx) => (
                   <g key={col.key}>
                     <rect
@@ -946,25 +1043,24 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                       height={layout.height - 32}
                       rx={18}
                       fill="#0f172a"
-                      fillOpacity={0.38}
+                      fillOpacity={0.34}
                       stroke="#1e293b"
                       strokeWidth={1.1}
                     />
-                    {/* Top Swimlane Pill Header */}
                     <rect
                       x={col.x + 12}
                       y={26}
                       width={col.w - 24}
-                      height={36}
+                      height={38}
                       rx={10}
                       fill="#0f172a"
                       stroke="#334155"
                       strokeWidth={1}
                     />
-                    <circle cx={col.x + 30} cy={44} r={10} fill="#312e81" stroke="#6366f1" strokeWidth={1} />
+                    <circle cx={col.x + 30} cy={45} r={10} fill="#312e81" stroke="#6366f1" strokeWidth={1.1} />
                     <text
                       x={col.x + 30}
-                      y={47.5}
+                      y={48.5}
                       textAnchor="middle"
                       fill="#e0e7ff"
                       fontSize="9.5"
@@ -974,28 +1070,28 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                       0{idx + 1}
                     </text>
                     <text
-                      x={col.x + 46}
-                      y={42}
+                      x={col.x + 47}
+                      y={42.5}
                       fill="#f1f5f9"
-                      fontSize="10"
+                      fontSize="10.2"
                       fontWeight="700"
                       fontFamily="Inter, system-ui, sans-serif"
                     >
-                      {truncate(col.title, 28)}
+                      {truncate(col.title, 26)}
                     </text>
                     <text
-                      x={col.x + 46}
-                      y={54}
+                      x={col.x + 47}
+                      y={55.5}
                       fill="#94a3b8"
                       fontSize="8.5"
                       fontFamily="Inter, system-ui, sans-serif"
                     >
-                      {truncate(col.subtitle || `${col.count} nodes`, 30)}
+                      {truncate(col.subtitle || `${col.count} nodes`, 28)}
                     </text>
                   </g>
                 ))}
 
-                {/* Directed Bezier Dependency Paths + Action Labels */}
+                {/* Directed Smooth Bezier Paths + Exact Midpoint Labels */}
                 {edgeGeometry.map(({ edge, idx, pathD, labelX, labelY }) => {
                   const isActive =
                     !activeFocusId || edge.source === activeFocusId || edge.target === activeFocusId;
@@ -1012,14 +1108,14 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                       ? "url(#cm-arrow-data)"
                       : "url(#cm-arrow-flow)";
                   const edgeLabel = truncate(edge.label || edge.kind, 18);
-                  const pillW = Math.max(46, edgeLabel.length * 5.6 + 14);
+                  const pillW = Math.max(52, edgeLabel.length * 5.8 + 16);
                   return (
                     <g key={idx} opacity={isActive ? 1 : 0.14}>
                       <path
                         d={pathD}
                         fill="none"
                         stroke={strokeColor}
-                        strokeWidth={isActive ? 2.1 : 1.1}
+                        strokeWidth={isActive ? 2.2 : 1.1}
                         strokeDasharray={edge.kind === "tests" ? "6 4" : undefined}
                         markerEnd={marker}
                       />
@@ -1027,21 +1123,21 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                         <g>
                           <rect
                             x={labelX - pillW / 2}
-                            y={labelY - 9}
+                            y={labelY - 10}
                             width={pillW}
-                            height={18}
-                            rx={9}
+                            height={20}
+                            rx={10}
                             fill="#020617"
                             stroke={strokeColor}
-                            strokeOpacity={0.6}
-                            strokeWidth={0.9}
+                            strokeOpacity={0.75}
+                            strokeWidth={1}
                           />
                           <text
                             x={labelX}
-                            y={labelY + 3}
+                            y={labelY + 3.2}
                             textAnchor="middle"
-                            fill="#e2e8f0"
-                            fontSize="8.5"
+                            fill="#f1f5f9"
+                            fontSize="9"
                             fontWeight="600"
                             fontFamily="Inter, system-ui, sans-serif"
                           >
@@ -1053,9 +1149,9 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                   );
                 })}
 
-                {/* Geometric Vector Nodes */}
+                {/* Geometric Vector Nodes with Connector Ports */}
                 {layout.positioned.map((node) => {
-                  const isSelected = node.id === selectedNode?.id;
+                  const isSelected = node.id === selectedNode?.id && Boolean(selectedId);
                   const isHovered = node.id === hoveredId;
                   const isDimmed = Boolean(activeFocusId) && !relatedIds.has(node.id);
                   return (
@@ -1066,7 +1162,14 @@ export const RepositoryFlowDiagram: React.FC<RepositoryFlowDiagramProps> = ({
                       onMouseLeave={() => setHoveredId(null)}
                       style={{ cursor: "pointer" }}
                     >
-                      {renderDesignerNode(node, isSelected, isHovered, isDimmed)}
+                      {renderDesignerNode(
+                        node,
+                        isSelected,
+                        isHovered,
+                        isDimmed,
+                        inEdgeSet.has(node.id),
+                        outEdgeSet.has(node.id)
+                      )}
                     </g>
                   );
                 })}

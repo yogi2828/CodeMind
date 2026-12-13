@@ -6,6 +6,8 @@ import { StatusBadge } from "./components/StatusBadge";
 import { DiffViewer } from "./components/DiffViewer";
 import { MarkdownRenderer } from "./components/MarkdownRenderer";
 import { RepositoryFlowDiagram } from "./components/RepositoryFlowDiagram";
+import { StageTimeline } from "./components/StageTimeline";
+import { ToolTimeline } from "./components/ToolTimeline";
 import { ThemeProvider, useTheme } from "./lib/theme";
 
 function ThemeHarness() {
@@ -128,5 +130,63 @@ describe("CodeMind Web Components", () => {
     expect(screen.getByText("CodeMind Demo")).toBeInTheDocument();
     expect(screen.getByText("Markdown")).toBeInTheDocument();
     expect(screen.getByText("pytest")).toBeInTheDocument();
+  });
+
+  it("renders stage timeline with skipped bounded repair when tests pass first try", () => {
+    render(<StageTimeline currentStage="code_review" status="code_review" debugAttempts={0} />);
+    expect(screen.getByText("Bounded Repair")).toBeInTheDocument();
+    expect(screen.getByText("Skipped")).toBeInTheDocument();
+  });
+
+  it("renders chronological tool timeline with filter tabs and expandable I/O details", () => {
+    render(
+      <ToolTimeline
+        isRunning
+        events={[
+          {
+            seq: 1,
+            event_id: "e1",
+            task_id: "t1",
+            type: "task.created",
+            actor: { type: "user", id: "user-uuid-123" },
+            stage: "queued",
+            summary: "Task created.",
+            data_ref: null,
+            correlation_id: "c1",
+            payload: {},
+            timestamp: "2026-12-13T12:00:00Z",
+          },
+          {
+            seq: 2,
+            event_id: "e2",
+            task_id: "t1",
+            type: "tool.completed",
+            actor: { type: "tool", id: "sandbox_test_runner" },
+            stage: "testing",
+            summary: "2 tests passed",
+            data_ref: null,
+            correlation_id: "c1",
+            payload: {
+              duration_ms: 412,
+              exit_code: 0,
+              input_summary: "pytest -q",
+              output_summary: "2 passed in 0.41s",
+            },
+            timestamp: "2026-12-13T12:00:02Z",
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText(/Agent & Tool Execution Timeline/i)).toBeInTheDocument();
+    expect(screen.getByText("Sandbox Test Runner Executed")).toBeInTheDocument();
+    expect(screen.getByText("412ms")).toBeInTheDocument();
+    expect(screen.getByText("exit 0")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Inspect details/i }));
+    expect(screen.getByText("pytest -q")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tools \(1\)/i }));
+    expect(screen.queryByText("Task Created")).not.toBeInTheDocument();
+    expect(screen.getByText("Sandbox Test Runner Executed")).toBeInTheDocument();
   });
 });
