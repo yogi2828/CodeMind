@@ -11,6 +11,9 @@ import type {
   Finding,
   GitHubConnection,
   GitHubRemoteRepo,
+  IDEAssistantResult,
+  IDEFileSaveResult,
+  IDERunResult,
   IndexedFile,
   Paginated,
   PullRequestData,
@@ -146,6 +149,29 @@ export const api = {
     request<Array<{ path: string; line: number; text: string }>>(
       `/repositories/${id}/search?q=${encodeURIComponent(q)}`
     ),
+  saveIdeFile: (id: string, payload: { path: string; content: string }) =>
+    request<IDEFileSaveResult>(`/repositories/${id}/ide/file`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  runIdeCommand: (id: string, payload: { mode: "test_suite" | "python_file"; file_path?: string }) =>
+    request<IDERunResult>(`/repositories/${id}/ide/run`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  askIdeAssistant: (
+    id: string,
+    payload: {
+      prompt: string;
+      active_file_path?: string;
+      active_file_content?: string;
+      mode: "edit" | "explain" | "fix" | "tests";
+    }
+  ) =>
+    request<IDEAssistantResult>(`/repositories/${id}/ide/assistant`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   createTask: (payload: {
     repository_id: string;

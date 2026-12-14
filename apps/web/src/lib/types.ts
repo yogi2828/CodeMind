@@ -94,6 +94,35 @@ export interface FilePreview {
   content: string;
 }
 
+export interface IDEFileSaveResult {
+  path: string;
+  size_bytes: number;
+  content_hash: string;
+  status: string;
+}
+
+export interface IDERunResult {
+  status: string;
+  command: string[];
+  exit_code: number | null;
+  stdout: string;
+  stderr: string;
+  duration_ms: number;
+  provider_name: string;
+  unsafe: boolean;
+}
+
+export interface IDEAssistantResult {
+  summary: string;
+  explanation: string;
+  target_file: string;
+  proposed_content: string | null;
+  automate_task_prompt: string;
+  provider_name: string;
+  model_name: string;
+  latency_ms: number;
+}
+
 export interface RepoFlowNode {
   id: string;
   label: string;

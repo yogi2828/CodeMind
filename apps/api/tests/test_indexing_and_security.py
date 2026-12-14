@@ -347,3 +347,88 @@ async def test_ai_architecture_flow_synthesis_grounds_files_and_strips_hallucina
         assert cfg_node.files == ["pyproject.toml"]  # hallucinated file path stripped!
         assert cfg_node.shape == "triangle"
 
+
+@pytest.mark.asyncio
+async def test_ide_file_save_sandbox_run_and_copilot_security(client: TestClient) -> None:
+    from sqlalchemy import select
+
+    import app.db.session as db_session
+    from app.agents.llm_provider import OllamaProvider
+    from app.models.entities import User
+    from app.schemas.repository import IDEAssistantRequest
+    from app.services.ide_service import ask_ide_assistant
+
+    login = client.post(
+        "/api/v1/auth/demo-login",
+        json={"display_name": "IDE Dev", "email": "ide@example.com"},
+    )
+    csrf = login.json()["csrf_token"]
+    repo = client.post("/api/v1/repositories/demo", headers={"X-CSRF-Token": csrf}).json()
+
+    # Protected & traversal file writes must be blocked
+    blocked_env = client.put(
+        f"/api/v1/repositories/{repo['id']}/ide/file",
+        headers={"X-CSRF-Token": csrf},
+        json={"path": ".env", "content": "SECRET=123"},
+    )
+    assert blocked_env.status_code == 403
+
+    blocked_trav = client.put(
+        f"/api/v1/repositories/{repo['id']}/ide/file",
+        headers={"X-CSRF-Token": csrf},
+        json={"path": "../../outside.py", "content": "print(1)"},
+    )
+    assert blocked_trav.status_code == 400
+
+    # Non-python direct execution blocked cleanly
+    bad_run = client.post(
+        f"/api/v1/repositories/{repo['id']}/ide/run",
+        headers={"X-CSRF-Token": csrf},
+        json={"mode": "python_file", "file_path": "README.md"},
+    )
+    assert bad_run.status_code == 400
+
+    # Test suite execution runs via SandboxProvider cleanly
+    ok_run = client.post(
+        f"/api/v1/repositories/{repo['id']}/ide/run",
+        headers={"X-CSRF-Token": csrf},
+        json={"mode": "test_suite"},
+    )
+    assert ok_run.status_code == 200
+    assert ok_run.json()["status"] == "completed"
+    assert ok_run.json()["exit_code"] == 0
+
+    # AI Copilot respects protected paths & returns structured suggestion
+    def handler(request: httpx.Request) -> httpx.Response:
+        out = {
+            "summary": "Added cube helper cleanly",
+            "explanation": "Implemented cube(x) alongside arithmetic functions.",
+            "target_file": "src/sample_repo/__init__.py",
+            "proposed_content": "def cube(x: float) -> float:\n    return x * x * x\n",
+            "automate_task_prompt": "Add cube helper with pytest coverage.",
+        }
+        return httpx.Response(200, text=json.dumps({"message": {"content": json.dumps(out)}, "done": True}) + "\n")
+
+    with db_session.SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == "ide@example.com"))
+        assert user is not None
+        llm = OllamaProvider(
+            base_url="http://localhost:11434",
+            model_name="codemind-engineer:latest",
+            transport=httpx.MockTransport(handler),
+        )
+        res = await ask_ide_assistant(
+            db,
+            user,
+            repo["id"],
+            IDEAssistantRequest(
+                prompt="Add cube(x)",
+                active_file_path="src/sample_repo/__init__.py",
+                mode="edit",
+            ),
+            llm_override=llm,
+        )
+        assert res.summary == "Added cube helper cleanly"
+        assert res.target_file == "src/sample_repo/__init__.py"
+        assert "def cube" in (res.proposed_content or "")
+

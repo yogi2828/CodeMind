@@ -1,43 +1,43 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-export type UIThemeId = "midnight" | "obsidian" | "nord" | "daylight";
+export type UIThemeId = "system" | "google-light" | "google-dark" | "nord";
 
 export interface UIThemeMeta {
   id: UIThemeId;
   name: string;
-  mode: "dark" | "light";
+  mode: "auto" | "dark" | "light";
   description: string;
   swatches: [string, string, string];
 }
 
 export const UI_THEMES: UIThemeMeta[] = [
   {
-    id: "midnight",
-    name: "Midnight Slate",
-    mode: "dark",
-    description: "Deep charcoal slate with indigo accent (default).",
-    swatches: ["#020617", "#0f172a", "#6366f1"],
+    id: "system",
+    name: "System Auto (Google)",
+    mode: "auto",
+    description: "Follows your OS light or dark preference automatically with Google Material surfaces.",
+    swatches: ["#ffffff", "#131314", "#1a73e8"],
   },
   {
-    id: "obsidian",
-    name: "Obsidian Carbon",
+    id: "google-light",
+    name: "Google Sites Light",
+    mode: "light",
+    description: "Clean Google Material light canvas with crisp elevation borders and Google Blue.",
+    swatches: ["#f8f9fa", "#ffffff", "#1a73e8"],
+  },
+  {
+    id: "google-dark",
+    name: "Google Dark Carbon",
     mode: "dark",
-    description: "Pure neutral carbon surfaces with electric blue accent.",
-    swatches: ["#09090b", "#18181b", "#3b82f6"],
+    description: "Material You dark neutral surfaces (#131314) with luminous Google Blue accents.",
+    swatches: ["#131314", "#1e1f20", "#8ab4f8"],
   },
   {
     id: "nord",
     name: "Nord Frost",
     mode: "dark",
     description: "Cool Arctic slate surfaces with sky frost accent.",
-    swatches: ["#1a202c", "#242c3a", "#0ea5e9"],
-  },
-  {
-    id: "daylight",
-    name: "Daylight Paper",
-    mode: "light",
-    description: "High-contrast crisp light workspace with indigo accent.",
-    swatches: ["#f1f5f9", "#ffffff", "#4f46e5"],
+    swatches: ["#171d28", "#212938", "#0ea5e9"],
   },
 ];
 
@@ -45,12 +45,24 @@ const STORAGE_KEY = "codemind-ui-theme";
 
 interface ThemeContextValue {
   theme: UIThemeId;
+  resolvedMode: "dark" | "light";
   setTheme: (theme: UIThemeId) => void;
   cycleTheme: () => void;
   currentMeta: UIThemeMeta;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function getSystemMode(): "dark" | "light" {
+  try {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+  } catch {
+    // ignore in JSDOM/restricted tests
+  }
+  return "dark";
+}
 
 function readInitialTheme(): UIThemeId {
   try {
@@ -59,20 +71,35 @@ function readInitialTheme(): UIThemeId {
       return saved as UIThemeId;
     }
   } catch {
-    // ignore storage errors in restricted environments
+    // ignore storage errors
   }
-  return "midnight";
+  return "system";
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<UIThemeId>(readInitialTheme);
+  const [systemMode, setSystemMode] = useState<"dark" | "light">(getSystemMode);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = (e: MediaQueryListEvent) => setSystemMode(e.matches ? "dark" : "light");
+    setSystemMode(mq.matches ? "dark" : "light");
+    mq.addEventListener("change", listener);
+    return () => mq.removeEventListener("change", listener);
+  }, []);
 
   const currentMeta = UI_THEMES.find((t) => t.id === theme) ?? UI_THEMES[0];
+  const resolvedMode: "dark" | "light" =
+    theme === "system" ? systemMode : currentMeta.mode === "light" ? "light" : "dark";
+  const appliedDataTheme =
+    theme === "system" ? (systemMode === "light" ? "google-light" : "google-dark") : theme;
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute("data-theme", theme);
-    if (currentMeta.mode === "light") {
+    root.setAttribute("data-theme", appliedDataTheme);
+    root.setAttribute("data-theme-pref", theme);
+    if (resolvedMode === "light") {
       root.classList.remove("dark");
       root.classList.add("light");
     } else {
@@ -84,7 +111,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       // ignore storage errors
     }
-  }, [theme, currentMeta.mode]);
+  }, [theme, appliedDataTheme, resolvedMode]);
 
   const setTheme = (next: UIThemeId) => setThemeState(next);
 
@@ -94,7 +121,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, cycleTheme, currentMeta }}>
+    <ThemeContext.Provider value={{ theme, resolvedMode, setTheme, cycleTheme, currentMeta }}>
       {children}
     </ThemeContext.Provider>
   );

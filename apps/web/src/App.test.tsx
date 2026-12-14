@@ -15,8 +15,8 @@ function ThemeHarness() {
   return (
     <div>
       <span data-testid="active-theme">{theme}</span>
-      <button type="button" onClick={() => setTheme("daylight")}>
-        Switch Daylight
+      <button type="button" onClick={() => setTheme("google-light")}>
+        Switch Google Light
       </button>
     </div>
   );
@@ -25,9 +25,11 @@ function ThemeHarness() {
 describe("CodeMind Web Components", () => {
   it("renders landing page headline and security principles", () => {
     render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <LandingPage />
+        </MemoryRouter>
+      </ThemeProvider>
     );
     expect(screen.getByText(/From issue to verified pull request/i)).toBeInTheDocument();
     expect(screen.getByText(/4. Approval-Gated PR/i)).toBeInTheDocument();
@@ -46,16 +48,16 @@ describe("CodeMind Web Components", () => {
     expect(screen.getByText("+print(2)")).toBeInTheDocument();
   });
 
-  it("switches and persists UI themes", () => {
+  it("switches and persists Google System and Light UI themes", () => {
     render(
       <ThemeProvider>
         <ThemeHarness />
       </ThemeProvider>
     );
-    expect(screen.getByTestId("active-theme")).toHaveTextContent("midnight");
-    fireEvent.click(screen.getByText("Switch Daylight"));
-    expect(screen.getByTestId("active-theme")).toHaveTextContent("daylight");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("daylight");
+    expect(screen.getByTestId("active-theme")).toHaveTextContent("system");
+    fireEvent.click(screen.getByText("Switch Google Light"));
+    expect(screen.getByTestId("active-theme")).toHaveTextContent("google-light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("google-light");
   });
 
   it("renders studio repository flow diagram and switches to Mermaid source", () => {

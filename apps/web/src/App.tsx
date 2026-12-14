@@ -9,6 +9,7 @@ import { LandingPage } from "@/features/auth/LandingPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { OnboardingPage } from "@/features/auth/OnboardingPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { CodeMindIdePage } from "@/features/ide/CodeMindIdePage";
 import { RepositoriesPage } from "@/features/repositories/RepositoriesPage";
 import { RepositoryDetailPage } from "@/features/repositories/RepositoryDetailPage";
 import { NewTaskPage } from "@/features/tasks/NewTaskPage";
@@ -50,6 +51,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/repositories" element={<RepositoriesPage />} />
       <Route path="/repositories/:id" element={<RepositoryDetailPage />} />
+      <Route path="/repositories/:id/ide" element={<CodeMindIdePage />} />
       <Route path="/tasks" element={<TasksHistoryPage />} />
       <Route path="/tasks/new" element={<NewTaskPage />} />
       <Route path="/tasks/:id" element={<TaskWorkspacePage />} />

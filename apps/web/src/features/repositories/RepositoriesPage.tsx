@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderGit2, GitBranch, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Code2, FolderGit2, GitBranch, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { ConfirmActionDialog } from "@/components/ConfirmActionDialog";
@@ -179,7 +179,9 @@ export const RepositoriesPage: React.FC = () => {
                 <p className="mt-2 line-clamp-2 text-xs text-slate-400">
                   {repo.description || "No repository description."}
                 </p>
-                <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+              </Link>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-3">
                   <span>{repo.primary_language || "Unknown"}</span>
                   <span className="inline-flex items-center gap-1">
                     <GitBranch className="h-3 w-3" /> {repo.default_branch}
@@ -189,7 +191,13 @@ export const RepositoriesPage: React.FC = () => {
                     <span className="font-mono text-slate-300">{repo.last_indexed_sha.slice(0, 8)}</span>
                   ) : null}
                 </div>
-              </Link>
+                <Link
+                  to={`/repositories/${repo.id}/ide`}
+                  className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-600/15 px-2 py-0.5 font-medium text-indigo-300 hover:bg-indigo-600/30"
+                >
+                  <Code2 className="h-3 w-3" /> Open IDE
+                </Link>
+              </div>
             </div>
           ))}
         </div>

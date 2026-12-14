@@ -46,20 +46,29 @@ test("end-to-end live app walkthrough across all primary pages", async ({ page }
   await expect(page.getByRole("button", { name: /Generate Flow with AI/i })).toBeVisible();
   await expect(page.getByText(/Component Inspector/i)).toBeVisible();
 
+  // 4b. Open VS Code Monaco IDE & run sandbox tests
+  await page.getByRole("link", { name: /Open in VS Code IDE/i }).click();
+  await expect(page).toHaveURL(/\/repositories\/.+\/ide/);
+  await expect(page.getByText("CodeMind Studio IDE")).toBeVisible();
+  await expect(page.getByText("CodeMind AI Bot", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Run Tests/i }).click();
+  await expect(page.getByText(/3 passed/i)).toBeVisible({ timeout: 25000 });
+
   // 5. Dashboard Overview
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByText("Connected Repositories")).toBeVisible();
 
-  // 6. Settings, Theme Switching & Operations
+  // 6. Settings, Google Theme Switching & Operations
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
   await expect(page.getByText("AI Model Provider")).toBeVisible();
   await expect(page.getByText("Appearance & UI Theme")).toBeVisible();
-  await page.getByRole("button", { name: /Daylight Paper/i }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "daylight");
-  await page.getByRole("button", { name: /Midnight Slate/i }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+  await page.getByRole("button", { name: /Google Sites Light/i }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "google-light");
+  await page.getByRole("button", { name: /Google Dark Carbon/i }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "google-dark");
+  await page.getByRole("button", { name: /System Auto/i }).click();
 
   await page.getByRole("link", { name: "Operations", exact: true }).click();
   await expect(page).toHaveURL(/\/admin/);

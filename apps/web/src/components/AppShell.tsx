@@ -33,7 +33,7 @@ const NAV_ITEMS = [
 export const AppShell: React.FC<{ user: User }> = ({ user }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { theme, setTheme, currentMeta } = useTheme();
+  const { theme, resolvedMode, setTheme, currentMeta } = useTheme();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
@@ -270,10 +270,12 @@ export const AppShell: React.FC<{ user: User }> = ({ user }) => {
               type="button"
               onClick={() => setThemeMenuOpen((prev) => !prev)}
               aria-label="Toggle theme"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
             >
               <Palette className="h-3.5 w-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">{currentMeta.name}</span>
+              <span className="hidden sm:inline">
+                {theme === "system" ? `System (${resolvedMode})` : currentMeta.name}
+              </span>
             </button>
 
             {themeMenuOpen ? (
@@ -299,7 +301,9 @@ export const AppShell: React.FC<{ user: User }> = ({ user }) => {
                   >
                     <div>
                       <div>{item.name}</div>
-                      <div className="text-[10px] text-slate-400">{item.mode} mode</div>
+                      <div className="text-[10px] text-slate-400">
+                        {item.mode === "auto" ? `auto (now ${resolvedMode})` : `${item.mode} mode`}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1">
                       {item.swatches.map((hex) => (

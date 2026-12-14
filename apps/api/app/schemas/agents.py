@@ -252,3 +252,19 @@ class AIArchitectureFlow(BaseModel):
     stages: list[AIArchitectureStage] = Field(default_factory=list)
     nodes: list[AIArchitectureNode] = Field(default_factory=list)
     edges: list[AIArchitectureEdge] = Field(default_factory=list)
+
+
+class AIIDEAssistantOutput(BaseModel):
+    summary: str
+    explanation: str = ""
+    target_file: str = ""
+    proposed_content: str | None = None
+    automate_task_prompt: str = ""
+
+    @field_validator("proposed_content", mode="before")
+    @classmethod
+    def _coerce_content(cls, value: Any) -> str | None:
+        if value is None or value is False:
+            return None
+        txt = str(value)
+        return txt if txt.strip() else None

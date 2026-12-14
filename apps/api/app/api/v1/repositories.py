@@ -13,6 +13,12 @@ from app.repository_intelligence.indexer import search_repository
 from app.schemas.common import PaginatedResponse
 from app.schemas.repository import (
     FilePreviewResponse,
+    IDEAssistantRequest,
+    IDEAssistantResponse,
+    IDEFileSaveRequest,
+    IDEFileSaveResponse,
+    IDERunRequest,
+    IDERunResponse,
     IndexedFileResponse,
     RepositoryCreateRequest,
     RepositoryFlowResponse,
@@ -24,6 +30,7 @@ from app.services.architecture_flow_service import (
     generate_repository_architecture_with_ai,
     get_repository_architecture,
 )
+from app.services.ide_service import ask_ide_assistant, run_ide_command, save_ide_file
 from app.services.repository_service import (
     connect_repository,
     delete_owned_repository,
@@ -272,3 +279,36 @@ def search_repo_endpoint(
     repo = get_owned_repository(db, user, repository_id)
     checkout_path, _ = resolve_local_checkout_path(db, repo)
     return search_repository(checkout_path, q)
+
+
+@router.put("/{repository_id}/ide/file", response_model=IDEFileSaveResponse)
+def save_ide_file_endpoint(
+    repository_id: str,
+    payload: IDEFileSaveRequest,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> IDEFileSaveResponse:
+    """Save file edits from the built-in VS Code Monaco IDE (enforces protected path & symlink checks)."""
+    return save_ide_file(db, user, repository_id, rel_path=payload.path, content=payload.content)
+
+
+@router.post("/{repository_id}/ide/run", response_model=IDERunResponse)
+def run_ide_command_endpoint(
+    repository_id: str,
+    payload: IDERunRequest,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> IDERunResponse:
+    """Run repository test suite or active Python file through the configured SandboxProvider."""
+    return run_ide_command(db, user, repository_id, mode=payload.mode, file_path=payload.file_path)
+
+
+@router.post("/{repository_id}/ide/assistant", response_model=IDEAssistantResponse)
+async def ask_ide_assistant_endpoint(
+    repository_id: str,
+    payload: IDEAssistantRequest,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> IDEAssistantResponse:
+    """Invoke Antigravity-style AI Copilot inside the IDE powered by the configured LLM."""
+    return await ask_ide_assistant(db, user, repository_id, payload)

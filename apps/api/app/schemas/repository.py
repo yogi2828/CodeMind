@@ -134,3 +134,49 @@ class RepositoryFlowResponse(BaseModel):
     nodes: list[RepoFlowNode]
     edges: list[RepoFlowEdge]
     mermaid_diagram: str
+
+
+class IDEFileSaveRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=512)
+    content: str = Field(default="", max_length=512_000)
+
+
+class IDEFileSaveResponse(BaseModel):
+    path: str
+    size_bytes: int
+    content_hash: str
+    status: str = "saved"
+
+
+class IDERunRequest(BaseModel):
+    mode: Literal["test_suite", "python_file"] = "test_suite"
+    file_path: str | None = Field(default=None, max_length=512)
+
+
+class IDERunResponse(BaseModel):
+    status: str
+    command: list[str]
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    duration_ms: int
+    provider_name: str
+    unsafe: bool
+
+
+class IDEAssistantRequest(BaseModel):
+    prompt: str = Field(min_length=2, max_length=4000)
+    active_file_path: str | None = Field(default=None, max_length=512)
+    active_file_content: str = Field(default="", max_length=64_000)
+    mode: Literal["edit", "explain", "fix", "tests"] = "edit"
+
+
+class IDEAssistantResponse(BaseModel):
+    summary: str
+    explanation: str
+    target_file: str = ""
+    proposed_content: str | None = None
+    automate_task_prompt: str = ""
+    provider_name: str = ""
+    model_name: str = ""
+    latency_ms: int = 0
